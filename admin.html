@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin · Interview Archive</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root { --paper:#E8EDF1; --ink:#14213D; --muted:#5B6B82; --line:#C5CFDA; --tally:#FFC23C; --card:#F6F8FA; --danger:#B3261E; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Bricolage Grotesque", system-ui, sans-serif; background:var(--paper); color:var(--ink); line-height:1.5; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: 36px; letter-spacing: -0.02em; margin: 0 0 24px; }
+  h2 { font-size: 22px; margin: 36px 0 12px; }
+  .panel { background: var(--card); border: 2px solid var(--ink); border-radius: 8px; padding: 22px; }
+  label { display:block; font-weight:600; margin: 14px 0 6px; }
+  input[type=text], input[type=email], input[type=password], textarea, input[type=file] {
+    width:100%; padding:12px 14px; font:inherit; color:var(--ink);
+    border:2px solid var(--line); border-radius:6px; background:#fff;
+  }
+  textarea { min-height: 90px; resize: vertical; }
+  input:focus-visible, textarea:focus-visible, button:focus-visible { outline:3px solid var(--tally); outline-offset:2px; }
+  button { font:inherit; font-weight:600; cursor:pointer; border:2px solid var(--ink); border-radius:6px; padding:12px 20px; background:var(--tally); color:var(--ink); margin-top:18px; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  button.ghost { background:transparent; margin-top:0; padding:8px 14px; }
+  button.add { background:transparent; margin-top:12px; }
+  button.del { background:transparent; border-color:var(--danger); color:var(--danger); margin-top:0; padding:6px 12px; }
+  .slot { border:2px dashed var(--line); border-radius:8px; padding:12px 14px 14px; margin-top:14px; background:#fff; }
+  .slot-head { display:flex; justify-content:space-between; align-items:center; }
+  .slot-head strong { font-size:15px; }
+  .slot label { margin-top:8px; font-size:14px; }
+  .bar { height:12px; background:var(--line); border-radius:6px; overflow:hidden; margin-top:16px; display:none; }
+  .bar div { height:100%; width:0; background:var(--ink); transition:width .2s; }
+  .msg { margin-top:12px; font-weight:600; }
+  .msg.err { color:var(--danger); }
+  .top { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); }
+  .row small { color:var(--muted); display:block; }
+  .hint { color:var(--muted); font-size:14px; margin:4px 0 0; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <section id="loginView">
+    <h1>Admin login</h1>
+    <div class="panel">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username">
+      <label for="pass">Password</label>
+      <input id="pass" type="password" autocomplete="current-password">
+      <button id="loginBtn">Log in</button>
+      <div id="loginMsg" class="msg err"></div>
+    </div>
+  </section>
+
+  <section id="adminView" hidden>
+    <div class="top">
+      <h1>Upload interview</h1>
+      <button class="ghost" id="logoutBtn">Log out</button>
+    </div>
+    <div class="panel">
+      <label for="title">Interview title</label>
+      <input id="title" type="text" placeholder="e.g. Final round with the product team">
+      <label for="desc">Description</label>
+      <textarea id="desc"></textarea>
+
+      <label>Videos (one per person on the screen)</label>
+      <p class="hint">Each video becomes one box on the call screen. Add as many as you need.</p>
+      <div id="slots"></div>
+      <button class="add" id="addSlot">Add another video</button>
+
+      <button id="uploadBtn">Upload interview</button>
+      <div class="bar" id="bar"><div id="barFill"></div></div>
+      <div id="upMsg" class="msg"></div>
+    </div>
+
+    <h2>Uploaded interviews</h2>
+    <div id="list"></div>
+  </section>
+
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth();
+  const db = firebase.firestore();
+  const $ = id => document.getElementById(id);
+  let unsub = null;
+
+  /* ---------- Login ---------- */
+  $('loginBtn').addEventListener('click', async () => {
+    $('loginMsg').textContent = '';
+    try {
+      await auth.signInWithEmailAndPassword($('email').value.trim(), $('pass').value);
+    } catch (e) {
+      $('loginMsg').textContent = 'Login failed. Check your email and password.';
+    }
+  });
+  $('pass').addEventListener('keydown', e => { if (e.key === 'Enter') $('loginBtn').click(); });
+  $('logoutBtn').addEventListener('click', () => auth.signOut());
+
+  /* ---------- Video slots ---------- */
+  function addSlot() {
+    const n = $('slots').children.length + 1;
+    const slot = document.createElement('div');
+    slot.className = 'slot';
+    slot.innerHTML =
+      '<div class="slot-head"><strong>Video ' + n + '</strong></div>' +
+      '<label>Person name</label><input type="text" class="s-name" maxlength="40" placeholder="e.g. Jane Doe (Interviewer)">' +
+      '<label>Video file</label><input type="file" class="s-file" accept="video/*">';
+    if (n > 1) {
+      const rm = document.createElement('button');
+      rm.className = 'del';
+      rm.textContent = 'Remove';
+      rm.addEventListener('click', () => { slot.remove(); renumber(); });
+      slot.querySelector('.slot-head').appendChild(rm);
+    }
+    $('slots').appendChild(slot);
+  }
+  function renumber() {
+    [...$('slots').children].forEach((s, i) => { s.querySelector('strong').textContent = 'Video ' + (i + 1); });
+  }
+  $('addSlot').addEventListener('click', addSlot);
+  addSlot();
+
+  /* ---------- Auth state + list ---------- */
+  auth.onAuthStateChanged(user => {
+    $('loginView').hidden = !!user;
+    $('adminView').hidden = !user;
+    if (unsub) { unsub(); unsub = null; }
+    if (!user) return;
+    unsub = db.collection('interviews').orderBy('createdAt', 'desc').onSnapshot(snap => {
+      const list = $('list');
+      list.innerHTML = '';
+      if (snap.empty) { list.textContent = 'Nothing uploaded yet.'; return; }
+      snap.docs.forEach(doc => {
+        const v = doc.data();
+        const vids = v.videos || (v.videoUrl ? [{ storagePath: v.storagePath }] : []);
+        const row = document.createElement('div');
+        row.className = 'row';
+        const info = document.createElement('div');
+        const t = document.createElement('strong');
+        t.textContent = v.title;
+        const g = document.createElement('small');
+        g.textContent = vids.length + (vids.length === 1 ? ' video' : ' videos') + (v.guest ? ' · ' + v.guest : '');
+        info.append(t, g);
+        const del = document.createElement('button');
+        del.className = 'del';
+        del.textContent = 'Delete';
+        del.addEventListener('click', async () => {
+          if (!confirm('Delete "' + v.title + '"? The invite link will stop working. The video files stay in your Cloudinary account until you delete them there.')) return;
+          try {
+            await doc.ref.delete();
+          } catch (e) { alert('Delete failed: ' + e.message); }
+        });
+        const copy = document.createElement('button');
+        copy.className = 'ghost';
+        copy.textContent = 'Copy invite link';
+        copy.addEventListener('click', async () => {
+          const link = new URL('index.html', location.href);
+          link.search = '?id=' + doc.id;
+          try {
+            await navigator.clipboard.writeText(link.href);
+            copy.textContent = 'Copied';
+            setTimeout(() => { copy.textContent = 'Copy invite link'; }, 2000);
+          } catch (e) {
+            prompt('Copy this invite link:', link.href);
+          }
+        });
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end';
+        actions.append(copy, del);
+        row.append(info, actions);
+        list.appendChild(row);
+      });
+    });
+  });
+
+  /* ---------- Upload ---------- */
+  $('uploadBtn').addEventListener('click', async () => {
+    const msg = $('upMsg');
+    msg.className = 'msg';
+    const title = $('title').value.trim();
+    const slots = [...$('slots').children].map(s => ({
+      name: s.querySelector('.s-name').value.trim(),
+      file: s.querySelector('.s-file').files[0]
+    }));
+    if (!title) { msg.className = 'msg err'; msg.textContent = 'Add an interview title.'; return; }
+    if (slots.some(s => !s.file)) { msg.className = 'msg err'; msg.textContent = 'Choose a video file for every box.'; return; }
+    if (slots.some(s => !s.name)) { msg.className = 'msg err'; msg.textContent = 'Add a person name for every video.'; return; }
+
+    if (slots.some(s => s.file.size > 100 * 1024 * 1024)) {
+      msg.className = 'msg err';
+      msg.textContent = 'Each video must be under 100 MB.';
+      return;
+    }
+
+    $('uploadBtn').disabled = true;
+    $('bar').style.display = 'block';
+    msg.textContent = 'Uploading…';
+
+    const totals = slots.map(s => s.file.size);
+    const done = slots.map(() => 0);
+    const allBytes = totals.reduce((a, b) => a + b, 0);
+    const stamp = Date.now();
+    const uploaded = [];
+
+    const upload = (s, i) => new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', 'https://api.cloudinary.com/v1_1/' + cloudinaryConfig.cloudName + '/video/upload');
+      xhr.upload.onprogress = e => {
+        if (!e.lengthComputable) return;
+        done[i] = e.loaded;
+        const pct = (done.reduce((a, b) => a + b, 0) / allBytes) * 100;
+        $('barFill').style.width = pct + '%';
+        msg.textContent = 'Uploading… ' + Math.round(pct) + '%';
+      };
+      xhr.onload = () => {
+        let res = {};
+        try { res = JSON.parse(xhr.responseText); } catch (e) {}
+        if (xhr.status >= 200 && xhr.status < 300 && res.secure_url) {
+          resolve({ name: s.name, url: res.secure_url, storagePath: res.public_id });
+        } else {
+          reject(new Error((res.error && res.error.message) || 'Upload was refused'));
+        }
+      };
+      xhr.onerror = () => reject(new Error('Network error'));
+      const fd = new FormData();
+      fd.append('file', s.file);
+      fd.append('upload_preset', cloudinaryConfig.uploadPreset);
+      xhr.send(fd);
+    });
+
+    try {
+      const videos = await Promise.all(slots.map(upload));
+      await db.collection('interviews').add({
+        title,
+        guest: slots.map(s => s.name).join(', '),
+        description: $('desc').value.trim(),
+        videos,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      msg.textContent = 'Uploaded.';
+      $('title').value = ''; $('desc').value = '';
+      $('slots').innerHTML = '';
+      addSlot();
+      $('bar').style.display = 'none';
+      $('barFill').style.width = '0';
+    } catch (e) {
+      msg.className = 'msg err';
+      msg.textContent = 'Upload failed: ' + e.message;
+    }
+    $('uploadBtn').disabled = false;
+  });
+</script>
+</body>
+</html>

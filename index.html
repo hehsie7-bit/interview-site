@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Interview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0C1424;
+    --panel: #16213A;
+    --line: #22304B;
+    --ink: #14213D;
+    --tally: #FFC23C;
+    --live: #E5252A;
+    --soft: #A9B6CA;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: "Bricolage Grotesque", system-ui, sans-serif;
+    background: var(--bg);
+    color: #fff;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  [hidden] { display: none !important; }
+
+  /* Lobby and message screens */
+  .center { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+  .card { width: min(480px, 100%); background: var(--panel); border-radius: 12px; padding: 32px; }
+  .card h1 { font-size: 30px; line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 8px; }
+  .card p { color: var(--soft); margin: 0 0 20px; white-space: pre-wrap; }
+  .card label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .card input {
+    width: 100%; padding: 12px 14px; font: inherit; color: #fff;
+    background: var(--bg); border: 1px solid #2B3B5C; border-radius: 6px;
+  }
+  .card input:focus-visible { outline: 3px solid var(--tally); }
+  .join {
+    margin-top: 16px; width: 100%; background: var(--tally); color: var(--ink); border: 0; border-radius: 6px;
+    padding: 14px 20px; font: inherit; font-weight: 800; font-size: 17px; cursor: pointer;
+  }
+  .join:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .people { color: var(--soft); font-size: 14px; margin: 0 0 20px; }
+
+  /* Call screen */
+  .call { display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: 100vh; }
+  .stage { position: relative; display: flex; flex-direction: column; }
+  .tiles { display: grid; gap: 4px; background: #000; padding: 4px; grid-template-columns: 1fr; flex: 0 0 auto; }
+  .tiles[data-n="2"], .tiles[data-n="3"], .tiles[data-n="4"] { grid-template-columns: 1fr 1fr; }
+  .tiles[data-n="5"], .tiles[data-n="6"], .tiles[data-n="7"], .tiles[data-n="8"], .tiles[data-n="9"] { grid-template-columns: 1fr 1fr 1fr; }
+  .tile { position: relative; aspect-ratio: 16 / 9; background: var(--panel); border-radius: 6px; overflow: hidden; min-width: 0; }
+  .tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .nametag {
+    position: absolute; left: 8px; bottom: 8px;
+    background: rgba(0,0,0,.65); padding: 3px 10px; border-radius: 5px; font-size: 13px; font-weight: 600;
+    max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .top-left { position: absolute; top: 14px; left: 14px; display: flex; gap: 8px; align-items: center; z-index: 2; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--live); color: #fff; font-weight: 800; font-size: 12px; letter-spacing: .06em;
+    padding: 3px 9px; border-radius: 4px;
+  }
+  .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #fff; animation: pulse 1.4s infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .timer { background: rgba(0,0,0,.65); padding: 3px 10px; border-radius: 4px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .bar { display: flex; justify-content: center; gap: 10px; padding: 12px; flex-wrap: wrap; }
+  .bar button {
+    background: rgba(255,255,255,.14); color: #fff; border: 0; border-radius: 999px;
+    padding: 10px 18px; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  .bar button:hover { background: rgba(255,255,255,.28); }
+  .bar button:focus-visible { outline: 3px solid var(--tally); }
+  .about { padding: 6px 20px 24px; }
+  .about h2 { margin: 0 0 4px; font-size: 22px; }
+  .about p { margin: 0; color: #DCE3EE; white-space: pre-wrap; }
+  .chat { display: flex; flex-direction: column; border-left: 1px solid var(--line); height: 100vh; position: sticky; top: 0; }
+  .chat-head { padding: 14px 16px; font-weight: 800; border-bottom: 1px solid var(--line); }
+  .msgs { flex: 1; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { font-size: 14px; overflow-wrap: anywhere; }
+  .msg b { color: var(--tally); margin-right: 6px; }
+  .none { color: #8091AD; font-size: 14px; }
+  .send { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
+  .send input {
+    flex: 1; min-width: 0; padding: 10px 12px; font: inherit; color: #fff;
+    background: var(--panel); border: 1px solid #2B3B5C; border-radius: 6px;
+  }
+  .send input:focus-visible { outline: 3px solid var(--tally); }
+  .send button {
+    background: var(--tally); color: var(--ink); border: 0; border-radius: 6px;
+    padding: 9px 18px; font: inherit; font-weight: 700; cursor: pointer;
+  }
+  @media (max-width: 820px) {
+    .call { grid-template-columns: 1fr; }
+    .chat { height: 60vh; position: static; border-left: 0; border-top: 1px solid var(--line); }
+  }
+  @media (prefers-reduced-motion: reduce) { .badge::before { animation: none; } }
+</style>
+</head>
+<body>
+
+<!-- Shown while loading, or when the link is missing or invalid -->
+<div class="center" id="notice">
+  <div class="card">
+    <h1 id="noticeTitle">Loading…</h1>
+    <p id="noticeText" style="margin:0"></p>
+  </div>
+</div>
+
+<!-- Lobby -->
+<div class="center" id="lobby" hidden>
+  <div class="card">
+    <h1 id="lTitle"></h1>
+    <div class="people" id="lPeople"></div>
+    <p id="lDesc"></p>
+    <label for="joinName">Your name</label>
+    <input id="joinName" type="text" maxlength="24" autocomplete="name">
+    <button class="join" id="joinBtn">Join interview</button>
+  </div>
+</div>
+
+<!-- Call -->
+<div class="call" id="call" hidden>
+  <div class="stage">
+    <div class="top-left">
+      <span class="badge">LIVE</span>
+      <span class="timer" id="timer">00:00</span>
+    </div>
+    <div class="tiles" id="tiles"></div>
+    <div class="bar">
+      <button id="muteBtn">Mute</button>
+      <button id="playBtn">Pause</button>
+      <button id="fsBtn">Fullscreen</button>
+    </div>
+    <div class="about">
+      <h2 id="pt"></h2>
+      <p id="pd"></p>
+    </div>
+  </div>
+  <div class="chat">
+    <div class="chat-head">Chat</div>
+    <div class="msgs" id="msgs" aria-live="polite"></div>
+    <div class="send">
+      <input id="textIn" type="text" maxlength="200" placeholder="Say something" aria-label="Chat message">
+      <button id="sendBtn">Send</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.firestore();
+  const $ = id => document.getElementById(id);
+
+  let interview = null;
+  let vids = [];
+  let muted = false;
+  let userName = '';
+  let lastSent = 0;
+
+  function show(which) {
+    ['notice', 'lobby'].forEach(id => { $(id).hidden = id !== which; });
+    $('call').hidden = which !== 'call';
+  }
+  function notice(title, text) {
+    $('noticeTitle').textContent = title;
+    $('noticeText').textContent = text || '';
+    show('notice');
+  }
+
+  function videosOf(v) {
+    if (v.videos && v.videos.length) return v.videos;
+    return v.videoUrl ? [{ name: v.guest || v.title, url: v.videoUrl }] : [];
+  }
+
+  function mmss(s) {
+    s = Math.floor(s || 0);
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    const p = n => String(n).padStart(2, '0');
+    return (h ? h + ':' : '') + p(m) + ':' + p(sec);
+  }
+  function savedName() { try { return localStorage.getItem('chatName') || ''; } catch (e) { return ''; } }
+  function saveName(n) { try { localStorage.setItem('chatName', n); } catch (e) {} }
+
+  /* ---------- Load the invited interview ---------- */
+  const id = new URLSearchParams(location.search).get('id');
+  if (!id) {
+    notice('Invite only', 'Open the invite link you were sent to watch an interview.');
+  } else {
+    db.collection('interviews').doc(id).get().then(doc => {
+      if (!doc.exists) { notice('Link not valid', 'This interview was removed or the link is wrong. Ask for a new invite link.'); return; }
+      interview = { id: doc.id, ...doc.data() };
+      document.title = interview.title;
+      $('lTitle').textContent = interview.title;
+      $('lPeople').textContent = interview.guest || '';
+      $('lDesc').textContent = interview.description || '';
+      $('lDesc').hidden = !interview.description;
+      $('joinName').value = savedName();
+      show('lobby');
+      $('joinName').focus();
+    }).catch(err => {
+      console.error(err);
+      notice('Could not open the interview', 'Check your internet connection and try the link again.');
+    });
+  }
+
+  /* ---------- Join ---------- */
+  function join() {
+    const name = $('joinName').value.trim();
+    if (!name) { $('joinName').focus(); return; }
+    userName = name.slice(0, 24);
+    saveName(userName);
+    $('pt').textContent = interview.title;
+    $('pd').textContent = interview.description || '';
+    show('call');
+    buildTiles(videosOf(interview));
+    if (vids[0]) vids[0].play().catch(() => { $('playBtn').textContent = 'Play'; });
+    startChat();
+  }
+  $('joinBtn').addEventListener('click', join);
+  $('joinName').addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
+
+  /* ---------- Team call tiles ---------- */
+  function buildTiles(list) {
+    const tiles = $('tiles');
+    tiles.innerHTML = '';
+    tiles.dataset.n = Math.min(list.length, 9);
+    vids = list.slice(0, 9).map(x => {
+      const tile = document.createElement('div');
+      tile.className = 'tile';
+      const v = document.createElement('video');
+      v.src = x.url;
+      v.playsInline = true;
+      v.preload = 'auto';
+      tile.append(v);
+      const tag = document.createElement('div');
+      tag.className = 'nametag';
+      tag.textContent = x.name || '';
+      tile.append(tag);
+      tiles.appendChild(tile);
+      return v;
+    });
+    const master = vids[0];
+    const others = vids.slice(1);
+    if (!master) return;
+    master.addEventListener('play', () => { others.forEach(v => v.play().catch(() => {})); $('playBtn').textContent = 'Pause'; });
+    master.addEventListener('pause', () => { others.forEach(v => v.pause()); if (!master.ended) $('playBtn').textContent = 'Play'; });
+    master.addEventListener('seeked', () => { others.forEach(v => { v.currentTime = master.currentTime; }); });
+    master.addEventListener('ended', () => { $('playBtn').textContent = 'Replay'; });
+    master.addEventListener('timeupdate', () => {
+      $('timer').textContent = mmss(master.currentTime);
+      others.forEach(v => {
+        if (!v.ended && Math.abs(v.currentTime - master.currentTime) > 0.4) v.currentTime = master.currentTime;
+      });
+    });
+  }
+
+  $('playBtn').addEventListener('click', () => {
+    const m = vids[0];
+    if (!m) return;
+    if (m.ended) { m.currentTime = 0; m.play(); }
+    else if (m.paused) m.play();
+    else m.pause();
+  });
+  $('muteBtn').addEventListener('click', () => {
+    muted = !muted;
+    vids.forEach(v => { v.muted = muted; });
+    $('muteBtn').textContent = muted ? 'Unmute' : 'Mute';
+  });
+  $('fsBtn').addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if ($('tiles').requestFullscreen) $('tiles').requestFullscreen();
+  });
+
+  /* ---------- Chat ---------- */
+  function startChat() {
+    const box = $('msgs');
+    db.collection('interviews').doc(interview.id).collection('messages')
+      .orderBy('createdAt', 'desc').limit(100)
+      .onSnapshot(snap => {
+        box.innerHTML = '';
+        if (snap.empty) {
+          const n = document.createElement('div');
+          n.className = 'none';
+          n.textContent = 'No messages yet.';
+          box.appendChild(n);
+          return;
+        }
+        snap.docs.slice().reverse().forEach(d => {
+          const m = d.data();
+          const row = document.createElement('div');
+          row.className = 'msg';
+          const who = document.createElement('b');
+          who.textContent = m.name;
+          row.append(who, document.createTextNode(m.text));
+          box.appendChild(row);
+        });
+        box.scrollTop = box.scrollHeight;
+      }, err => console.error(err));
+  }
+
+  async function sendMessage() {
+    const text = $('textIn').value.trim();
+    if (!text || !interview) return;
+    if (Date.now() - lastSent < 2000) return;
+    lastSent = Date.now();
+    $('textIn').value = '';
+    try {
+      await db.collection('interviews').doc(interview.id).collection('messages').add({
+        name: userName,
+        text: text.slice(0, 200),
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+    } catch (e) { console.error(e); }
+  }
+  $('sendBtn').addEventListener('click', sendMessage);
+  $('textIn').addEventListener('keydown', e => { if (e.key === 'Enter') sendMessage(); });
+</script>
+</body>
+</html>
